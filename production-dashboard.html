@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>線材成型機 產能智慧監控</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<style>
+  :root{
+    --ink:#1c2b30; --paper:#f4f6f5; --panel:#ffffff;
+    --steel:#0f6e7a; --steel-dark:#0a4a53;
+    --amber:#d98f2b; --rust:#b4432d; --moss:#4f7a5c;
+    --line:#dfe4e3; --shadow:0 2px 10px rgba(20,40,44,0.06);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{background:var(--paper); color:var(--ink); font-family:'Noto Sans TC',sans-serif; -webkit-font-smoothing:antialiased; padding-bottom:50px;}
+  .num{font-family:'Barlow Condensed',sans-serif; font-variant-numeric:tabular-nums;}
+
+  header{background:linear-gradient(135deg,var(--steel-dark),var(--steel)); color:#fff; padding:28px 20px 34px; position:relative; overflow:hidden;}
+  header::after{content:""; position:absolute; right:-40px; top:-40px; width:160px;height:160px;border-radius:50%; background:rgba(255,255,255,0.06);}
+  header .eyebrow{font-family:'Barlow Condensed',sans-serif; letter-spacing:.18em; font-size:12px; text-transform:uppercase; opacity:.75; font-weight:600;}
+  header h1{margin:6px 0 4px; font-size:23px; font-weight:700;}
+  header p{margin:0; font-size:12.5px; opacity:.85; line-height:1.6;}
+
+  main{max-width:520px; margin:0 auto; padding:0 16px;}
+
+  .gauge-card{background:var(--panel); border-radius:16px; margin-top:-20px; padding:20px 18px 14px; box-shadow:var(--shadow); position:relative; z-index:2;}
+  .gauge-wrap{display:flex; flex-direction:column; align-items:center;}
+  .gauge-status{margin-top:6px; font-family:'Barlow Condensed',sans-serif; font-weight:700; font-size:15px; letter-spacing:.08em; padding:4px 14px; border-radius:999px;}
+  .status-ok{background:#e7f1e9; color:var(--moss);}
+  .status-watch{background:#fbeed9; color:var(--amber);}
+  .status-alert{background:#f7e2dd; color:var(--rust);}
+
+  .stat-row{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px;}
+  .stat{background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px 14px;}
+  .stat .label{font-size:11px; color:#6b7c80; letter-spacing:.04em;}
+  .stat .value{font-family:'Barlow Condensed',sans-serif; font-size:24px; font-weight:700; color:var(--steel-dark); margin-top:2px;}
+  .stat .sub{font-size:11px; color:#8a9599; margin-top:2px;}
+
+  section{margin-top:22px;}
+  .section-title{font-family:'Barlow Condensed',sans-serif; font-size:13px; letter-spacing:.14em; text-transform:uppercase; color:#5a6b6f; font-weight:700; margin-bottom:10px; display:flex; align-items:center; gap:8px;}
+  .section-title::before{content:""; width:14px; height:2px; background:var(--amber); display:inline-block;}
+
+  .card{background:var(--panel); border-radius:14px; padding:16px; box-shadow:var(--shadow);}
+
+  form label{display:block; font-size:12.5px; color:#4a5a5e; margin:12px 0 5px; font-weight:500;}
+  form label:first-of-type{margin-top:0;}
+  input[type=date], input[type=number], select{width:100%; padding:11px 12px; border-radius:9px; border:1px solid var(--line); background:#fbfcfc; font-size:15px; font-family:inherit; color:var(--ink);}
+  input:focus, select:focus{outline:2px solid var(--steel); outline-offset:1px;}
+  .row2{display:grid; grid-template-columns:1fr 1fr; gap:10px;}
+
+  .toggle-row{display:flex; align-items:center; justify-content:space-between; margin-top:14px; padding:10px 12px; background:#f4f6f5; border-radius:9px;}
+  .toggle-row span{font-size:13.5px; font-weight:500;}
+  .switch{position:relative; width:46px; height:26px; flex-shrink:0;}
+  .switch input{opacity:0; width:0; height:0;}
+  .slider{position:absolute; inset:0; background:#c7cfce; border-radius:999px; cursor:pointer; transition:.2s;}
+  .slider::before{content:""; position:absolute; width:20px; height:20px; left:3px; top:3px; background:#fff; border-radius:50%; transition:.2s; box-shadow:0 1px 3px rgba(0,0,0,.25);}
+  input:checked + .slider{background:var(--steel);}
+  input:checked + .slider::before{transform:translateX(20px);}
+
+  button.primary{width:100%; margin-top:16px; padding:13px; border:none; border-radius:10px; background:var(--steel); color:#fff; font-size:15px; font-weight:700; font-family:'Noto Sans TC',sans-serif; cursor:pointer;}
+  button.primary:active{background:var(--steel-dark);}
+
+  .metric-grid{display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:2px;}
+  .metric{padding:12px; border-radius:10px; background:#fbfcfc; border:1px solid var(--line); text-align:center;}
+  .metric .value{font-family:'Barlow Condensed',sans-serif; font-size:22px; font-weight:700; color:var(--steel-dark);}
+  .metric .label{font-size:11px; color:#6b7c80; margin-top:2px;}
+  .metric.highlight .value{color:var(--moss);}
+
+  .chart-box{height:200px; margin-top:4px;}
+
+  table{width:100%; border-collapse:collapse; margin-top:10px; font-size:12.5px;}
+  th,td{padding:7px 6px; text-align:left; border-bottom:1px solid var(--line);}
+  th{color:#6b7c80; font-weight:600; font-size:11px; text-transform:uppercase;}
+  td.after{color:var(--steel); font-weight:700;}
+  td.anomaly{color:var(--rust); font-weight:700;}
+
+  .export-row{display:flex; gap:10px; margin-top:12px;}
+  .export-row button{flex:1; padding:11px; border-radius:9px; border:1px solid var(--steel); background:#fff; color:var(--steel); font-weight:700; font-size:13.5px; cursor:pointer;}
+  .export-row button.danger{border-color:var(--rust); color:var(--rust);}
+
+  .empty{text-align:center; padding:24px 10px; color:#8a9599; font-size:13px; line-height:1.7;}
+  .note{font-size:11.5px; color:#8a9599; line-height:1.7; margin-top:10px;}
+  footer{text-align:center; padding:26px 16px 10px; font-size:11px; color:#a3adb0;}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow">線材成型機 · 產能智慧監控</div>
+  <h1>產能趨勢與異常預警儀表板</h1>
+  <p>每班次登記出料數量（支/件），系統自動計算產能趨勢、異常低產預警，並比較自動化導入前後的產能提升率。</p>
+</header>
+
+<main>
+  <div class="gauge-card">
+    <div class="gauge-wrap">
+      <svg id="gaugeSvg" viewBox="0 0 220 130" width="220" height="130"></svg>
+      <div id="gaugeStatus" class="gauge-status status-ok">尚無資料</div>
+    </div>
+    <div class="stat-row">
+      <div class="stat">
+        <div class="label">本班產出</div>
+        <div class="value num" id="statLatest">—</div>
+        <div class="sub">支／件</div>
+      </div>
+      <div class="stat">
+        <div class="label">歷史平均產能</div>
+        <div class="value num" id="statAvg">—</div>
+        <div class="sub">支／件／班</div>
+      </div>
+      <div class="stat">
+        <div class="label">預測下一班產出</div>
+        <div class="value num" id="statPredict">—</div>
+        <div class="sub" id="statPredictRange">—</div>
+      </div>
+      <div class="stat">
+        <div class="label">產能提升率</div>
+        <div class="value num" id="statUplift">—</div>
+        <div class="sub">導入自動化前 vs 後</div>
+      </div>
+    </div>
+  </div>
+
+  <section>
+    <div class="section-title">每班登記</div>
+    <div class="card">
+      <form id="entryForm">
+        <div class="row2">
+          <div>
+            <label for="fDate">登記日期</label>
+            <input type="date" id="fDate" required>
+          </div>
+          <div>
+            <label for="fShift">班次</label>
+            <select id="fShift">
+              <option value="早班">早班</option>
+              <option value="中班">中班</option>
+              <option value="晚班">晚班</option>
+              <option value="全天">全天</option>
+            </select>
+          </div>
+        </div>
+
+        <label for="fCount">本班產出數量（支／件）</label>
+        <input type="number" id="fCount" inputmode="numeric" placeholder="例：850" required>
+
+        <div class="toggle-row">
+          <span>此班次為自動化導入後產出</span>
+          <label class="switch">
+            <input type="checkbox" id="fAfter">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <button type="submit" class="primary">儲存紀錄</button>
+      </form>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-title">產能趨勢</div>
+    <div class="card">
+      <div class="chart-box"><canvas id="trendChart"></canvas></div>
+      <div class="note">藍線為導入前產出，綠線為導入自動化後產出；紅點為系統標記的異常低產紀錄。</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-title">量化成效指標</div>
+    <div class="card">
+      <div class="metric-grid">
+        <div class="metric"><div class="value num" id="mRecords">0</div><div class="label">累計登記筆數</div></div>
+        <div class="metric"><div class="value num" id="mAnomalies">0</div><div class="label">異常低產預警次數</div></div>
+        <div class="metric highlight"><div class="value num" id="mAvgBefore">—</div><div class="label">導入前平均產能</div></div>
+        <div class="metric highlight"><div class="value num" id="mAvgAfter">—</div><div class="label">導入後平均產能</div></div>
+      </div>
+      <div class="export-row">
+        <button id="exportBtn">匯出 CSV</button>
+        <button id="resetBtn" class="danger">清除所有資料</button>
+      </div>
+      <div class="export-row">
+        <button id="demoBtn">載入範例資料（測試用）</button>
+      </div>
+      <div class="note">範例資料僅供測試畫面效果，建議實際使用前先按「清除所有資料」。</div>
+    </div>
+  </section>
+
+  <section>
+    <div class="section-title">登記紀錄</div>
+    <div class="card" id="tableCard">
+      <div class="empty" id="tableEmpty">尚未登記任何資料，請於上方表單輸入第一筆紀錄。</div>
+      <table id="recordTable" style="display:none;">
+        <thead><tr><th>日期</th><th>班次</th><th>產出</th><th>狀態</th></tr></thead>
+        <tbody id="recordTbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>資料儲存於本機瀏覽器（localStorage），可隨時匯出 CSV 留存。</footer>
+</main>
+
+<script>
+(function(){
+  const STORAGE_KEY = 'productionRecords_v1';
+  const ANOMALY_Z = 1.3; // z-score threshold below mean to flag as anomaly
+
+  let records = load();
+  let chart = null;
+
+  function load(){
+    try{ const raw = localStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) : []; }
+    catch(e){ return []; }
+  }
+  function save(){ localStorage.setItem(STORAGE_KEY, JSON.stringify(records)); }
+
+  document.getElementById('fDate').valueAsDate = new Date();
+
+  document.getElementById('entryForm').addEventListener('submit', function(e){
+    e.preventDefault();
+    const date = document.getElementById('fDate').value;
+    const shift = document.getElementById('fShift').value;
+    const count = parseInt(document.getElementById('fCount').value, 10);
+    const after = document.getElementById('fAfter').checked;
+    if(!date || isNaN(count)) return;
+
+    records.push({date, shift, count, after});
+    records.sort((a,b) => (a.date+a.shift).localeCompare(b.date+b.shift));
+    save();
+    document.getElementById('fCount').value = '';
+    document.getElementById('fAfter').checked = false;
+    document.getElementById('fDate').valueAsDate = new Date();
+    render();
+  });
+
+  document.getElementById('resetBtn').addEventListener('click', function(){
+    if(confirm('確定要清除所有登記資料嗎？此動作無法復原。')){
+      records = []; save(); render();
+    }
+  });
+
+  document.getElementById('exportBtn').addEventListener('click', function(){
+    if(records.length === 0){ alert('目前沒有資料可匯出。'); return; }
+    let csv = '日期,班次,產出數量,自動化導入後\n';
+    records.forEach(r => { csv += `${r.date},${r.shift},${r.count},${r.after ? '是':'否'}\n`; });
+    const blob = new Blob(["\uFEFF" + csv], {type:'text/csv;charset=utf-8;'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = `產能紀錄_${new Date().toISOString().slice(0,10)}.csv`;
+    a.click(); URL.revokeObjectURL(url);
+  });
+
+  document.getElementById('demoBtn').addEventListener('click', function(){
+    if(records.length > 0 && !confirm('這會加入模擬資料到目前的紀錄中，確定繼續嗎？（建議先清除現有資料）')) return;
+    records = generateDemoData();
+    save(); render();
+  });
+
+  function generateDemoData(){
+    const out = [];
+    const today = new Date();
+    const totalDays = 40;
+    for(let i=totalDays; i>=0; i--){
+      const d = new Date(today); d.setDate(d.getDate() - i);
+      const after = i < 18; // last 18 days are "after automation"
+      const base = after ? 980 : 800;
+      const noise = Math.round((Math.random()-0.5) * 90);
+      let count = base + noise;
+      if(i === 25 || i === 8){ count = Math.round(count * 0.6); } // inject anomalies
+      out.push({ date: d.toISOString().slice(0,10), shift:'全天', count: Math.max(count,100), after });
+    }
+    return out;
+  }
+
+  function mean(arr){ return arr.reduce((s,v)=>s+v,0) / arr.length; }
+  function std(arr, m){ return Math.sqrt(arr.reduce((s,v)=>s+(v-m)*(v-m),0) / arr.length); }
+
+  function linearRegression(points){
+    const n = points.length;
+    if(n < 2) return null;
+    let sumX=0,sumY=0,sumXY=0,sumXX=0;
+    points.forEach(p => { sumX+=p.x; sumY+=p.y; sumXY+=p.x*p.y; sumXX+=p.x*p.x; });
+    const denom = (n*sumXX - sumX*sumX);
+    if(denom === 0) return null;
+    const slope = (n*sumXY - sumX*sumY) / denom;
+    const intercept = (sumY - slope*sumX) / n;
+    return {slope, intercept};
+  }
+
+  function analyze(){
+    if(records.length === 0) return null;
+    const counts = records.map(r => r.count);
+    const avgAll = mean(counts);
+    const sdAll = std(counts, avgAll);
+
+    // anomaly flag per record: below rolling mean by ANOMALY_Z * sd (using overall stats, simple prototype)
+    let anomalies = 0;
+    records.forEach(r => {
+      r._anomaly = (avgAll - r.count) > ANOMALY_Z * sdAll;
+      if(r._anomaly) anomalies++;
+    });
+
+    const before = records.filter(r => !r.after).map(r => r.count);
+    const after = records.filter(r => r.after).map(r => r.count);
+    const avgBefore = before.length ? mean(before) : null;
+    const avgAfter = after.length ? mean(after) : null;
+    const uplift = (avgBefore && avgAfter) ? (avgAfter - avgBefore) / avgBefore : null;
+
+    // prediction: linear regression on last 8 records (or fewer)
+    const recent = records.slice(-8);
+    const base = recent[0].date;
+    const points = recent.map((r,idx) => ({x: idx, y: r.count}));
+    const reg = linearRegression(points);
+    let predicted = null, predictLow = null, predictHigh = null;
+    if(reg){
+      predicted = reg.slope * points.length + reg.intercept;
+      const recentVals = recent.map(r=>r.count);
+      const recentSd = std(recentVals, mean(recentVals));
+      predictLow = Math.max(Math.round(predicted - recentSd), 0);
+      predictHigh = Math.round(predicted + recentSd);
+    }
+
+    const latest = records[records.length-1];
+
+    let status = 'ok';
+    if(latest._anomaly) status = 'alert';
+    else if(avgAll && latest.count < avgAll * 0.9) status = 'watch';
+
+    return { avgAll, sdAll, anomalies, avgBefore, avgAfter, uplift, predicted, predictLow, predictHigh, latest, status };
+  }
+
+  function drawGauge(pct, color){
+    pct = Math.max(0, Math.min(pct, 1.3));
+    const displayPct = Math.min(pct/1.3,1);
+    const svg = document.getElementById('gaugeSvg');
+    const cx=110, cy=115, r=90;
+    const startAngle = Math.PI, endAngle = 0;
+    function arcPath(t0,t1,rad){
+      const [x0,y0] = [cx + rad*Math.cos(startAngle+(endAngle-startAngle)*t0), cy - rad*Math.sin(startAngle+(endAngle-startAngle)*t0)];
+      const [x1,y1] = [cx + rad*Math.cos(startAngle+(endAngle-startAngle)*t1), cy - rad*Math.sin(startAngle+(endAngle-startAngle)*t1)];
+      const large = (t1-t0) > 0.5 ? 1 : 0;
+      return `M ${x0} ${y0} A ${rad} ${rad} 0 ${large} 1 ${x1} ${y1}`;
+    }
+    let ticks = '';
+    for(let i=0;i<=10;i++){
+      const t = i/10;
+      const a = startAngle + (endAngle-startAngle)*t;
+      const xo = cx + 90*Math.cos(a), yo = cy - 90*Math.sin(a);
+      const xi = cx + 78*Math.cos(a), yi = cy - 78*Math.sin(a);
+      ticks += `<line x1="${xi}" y1="${yi}" x2="${xo}" y2="${yo}" stroke="#c7cfce" stroke-width="2"/>`;
+    }
+    const needleAngle = startAngle + (endAngle-startAngle)*displayPct;
+    const nx = cx + 68*Math.cos(needleAngle), ny = cy - 68*Math.sin(needleAngle);
+    svg.innerHTML = `
+      <path d="${arcPath(0,1,90)}" fill="none" stroke="#e8ebea" stroke-width="14" stroke-linecap="round"/>
+      <path d="${arcPath(0,displayPct,90)}" fill="none" stroke="${color}" stroke-width="14" stroke-linecap="round"/>
+      ${ticks}
+      <line x1="${cx}" y1="${cy}" x2="${nx}" y2="${ny}" stroke="#1c2b30" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="${cx}" cy="${cy}" r="6" fill="#1c2b30"/>
+      <text x="${cx}" y="${cy-20}" text-anchor="middle" font-family="Barlow Condensed" font-size="26" font-weight="700" fill="${color}">${Math.round(pct*100)}%</text>
+      <text x="${cx}" y="${cy-2}" text-anchor="middle" font-family="Noto Sans TC" font-size="10" fill="#8a9599">相對歷史平均產能</text>
+    `;
+  }
+
+  function renderChart(){
+    const ctx = document.getElementById('trendChart');
+    const labels = records.map(r => `${r.date}`);
+    const beforeData = records.map(r => r.after ? null : r.count);
+    const afterData = records.map(r => r.after ? r.count : null);
+    const anomalyData = records.map(r => r._anomaly ? r.count : null);
+
+    if(chart) chart.destroy();
+    chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          { label:'導入前', data:beforeData, borderColor:'#0f6e7a', backgroundColor:'rgba(15,110,122,0.08)', fill:true, tension:0.15, pointRadius:2, borderWidth:2, spanGaps:true },
+          { label:'導入後', data:afterData, borderColor:'#4f7a5c', backgroundColor:'rgba(79,122,92,0.1)', fill:true, tension:0.15, pointRadius:2, borderWidth:2, spanGaps:true },
+          { label:'異常', data:anomalyData, borderColor:'#b4432d', backgroundColor:'#b4432d', pointRadius:5, pointStyle:'rectRot', showLine:false }
+        ]
+      },
+      options: {
+        responsive:true, maintainAspectRatio:false,
+        plugins:{ legend:{ display:false } },
+        scales:{
+          x:{ ticks:{ font:{size:9}, maxRotation:0, autoSkip:true, maxTicksLimit:5 }, grid:{display:false} },
+          y:{ ticks:{ font:{size:9} }, grid:{color:'#eef1f0'} }
+        }
+      }
+    });
+  }
+
+  function renderTable(){
+    const tbody = document.getElementById('recordTbody');
+    const table = document.getElementById('recordTable');
+    const empty = document.getElementById('tableEmpty');
+    if(records.length === 0){ table.style.display='none'; empty.style.display='block'; return; }
+    table.style.display='table'; empty.style.display='none';
+    tbody.innerHTML = '';
+    const rows = [...records].reverse().slice(0,30);
+    rows.forEach(r => {
+      const tr = document.createElement('tr');
+      const statusText = r._anomaly ? '⚠ 異常低產' : (r.after ? '✓ 導入後' : '—');
+      const cls = r._anomaly ? 'anomaly' : (r.after ? 'after' : '');
+      tr.innerHTML = `<td>${r.date}</td><td>${r.shift}</td><td class="num">${r.count.toLocaleString()}</td><td class="${cls}">${statusText}</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function render(){
+    const a = analyze();
+    renderTable();
+    renderChart();
+
+    document.getElementById('mRecords').textContent = records.length;
+
+    if(!a){
+      drawGauge(0, '#4f7a5c');
+      document.getElementById('gaugeStatus').textContent = '尚無資料';
+      document.getElementById('gaugeStatus').className = 'gauge-status status-ok';
+      ['statLatest','statAvg','statPredict','statUplift'].forEach(id => document.getElementById(id).textContent = '—');
+      document.getElementById('statPredictRange').textContent = '—';
+      document.getElementById('mAnomalies').textContent = '0';
+      document.getElementById('mAvgBefore').textContent = '—';
+      document.getElementById('mAvgAfter').textContent = '—';
+      return;
+    }
+
+    const pct = a.avgAll ? a.latest.count / a.avgAll : 1;
+    let color = '#4f7a5c';
+    if(a.status === 'alert') color = '#b4432d';
+    else if(a.status === 'watch') color = '#d98f2b';
+    drawGauge(pct, color);
+
+    const statusEl = document.getElementById('gaugeStatus');
+    if(a.status === 'alert'){ statusEl.textContent = '異常：本班產出明顯偏低'; statusEl.className = 'gauge-status status-alert'; }
+    else if(a.status === 'watch'){ statusEl.textContent = '注意：略低於平均水準'; statusEl.className = 'gauge-status status-watch'; }
+    else{ statusEl.textContent = '正常運作中'; statusEl.className = 'gauge-status status-ok'; }
+
+    document.getElementById('statLatest').textContent = a.latest.count.toLocaleString();
+    document.getElementById('statAvg').textContent = Math.round(a.avgAll).toLocaleString();
+    document.getElementById('statPredict').textContent = a.predicted !== null ? Math.round(a.predicted).toLocaleString() : '需更多資料';
+    document.getElementById('statPredictRange').textContent = a.predicted !== null ? `區間 ${a.predictLow.toLocaleString()}–${a.predictHigh.toLocaleString()}` : '累積3筆以上可預測';
+    document.getElementById('statUplift').textContent = a.uplift !== null ? `${a.uplift >= 0 ? '+' : ''}${Math.round(a.uplift*100)}%` : '尚無兩階段資料';
+
+    document.getElementById('mAnomalies').textContent = a.anomalies;
+    document.getElementById('mAvgBefore').textContent = a.avgBefore !== null ? Math.round(a.avgBefore).toLocaleString() : '—';
+    document.getElementById('mAvgAfter').textContent = a.avgAfter !== null ? Math.round(a.avgAfter).toLocaleString() : '—';
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
